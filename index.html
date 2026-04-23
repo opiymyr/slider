@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Слайдер</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 50px;
+            background: white;
+        }
+
+        .slider-wrapper {
+            width: 700px;
+            margin: 0 auto;
+            position: relative;
+        }
+
+        .track-label {
+            font-size: 14px;
+            color: #333;
+            margin-bottom: 15px;
+            font-weight: normal;
+        }
+
+        .slider-area {
+            position: relative;
+            margin-bottom: 5px;
+        }
+
+        .track {
+            position: relative;
+            width: 100%;
+            height: 8px;
+            background: #ffcccc;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        .track-fill {
+            position: absolute;
+            height: 100%;
+            background: #4CAF50;
+            border-radius: 4px;
+            width: 0%;
+            left: 0;
+            top: 0;
+            pointer-events: none;
+        }
+
+        .thumb {
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            background: #333;
+            border-radius: 50%;
+            cursor: pointer;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+            z-index: 10;
+            border: 2px solid white;
+            transition: transform 0.1s ease;
+        }
+
+        .thumb:hover {
+            transform: translate(-50%, -50%) scale(1.15);
+        }
+
+        .ticks-container {
+            position: relative;
+            width: 100%;
+            height: 15px;
+            margin-top: 8px;
+        }
+
+        .tick {
+            position: absolute;
+            width: 2px;
+            height: 12px;
+            background: #585858;
+            top: 0;
+        }
+
+        .numbers {
+            position: relative;
+            width: 100%;
+            margin-top: 5px;
+            height: 25px;
+        }
+
+        .number {
+            position: absolute;
+            font-size: 13px;
+            color: #333;
+            white-space: nowrap;
+            top: 0;
+        }
+
+        .value-tooltip {
+            position: absolute;
+            bottom: 30px;
+            transform: translateX(-50%);
+            background: #333;
+            color: white;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            white-space: nowrap;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        .value-tooltip::after {
+            content: '';
+            position: absolute;
+            top: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            border-width: 5px;
+            border-style: solid;
+            border-color: #333 transparent transparent transparent;
+        }
+    </style>
+</head>
+<body>
+    <div class="slider-wrapper">
+        <div class="track-label">Track</div>
+
+        <div class="slider-area" id="sliderArea">
+            <div class="track" id="track">
+                <div class="track-fill" id="trackFill"></div>
+                <div class="thumb" id="thumb"></div>
+            </div>
+            <div class="value-tooltip" id="valueTooltip">0</div>
+        </div>
+
+        <div class="ticks-container" id="ticksContainer"></div>
+        <div class="numbers" id="numbersContainer"></div>
+    </div>
+
+    <script>
+        const track = document.getElementById('track');
+        const thumb = document.getElementById('thumb');
+        const trackFill = document.getElementById('trackFill');
+        const valueTooltip = document.getElementById('valueTooltip');
+        const ticksContainer = document.getElementById('ticksContainer');
+        const numbersContainer = document.getElementById('numbersContainer');
+
+        const min = 0;
+        const max = 100;
+        let currentValue = 0;
+        let isDragging = false;
+
+        const snapValues = [0, 20, 40, 60, 80, 100];
+
+        function createTicks() {
+            ticksContainer.innerHTML = '';
+            
+            snapValues.forEach(value => {
+                let percent = (value - min) / (max - min) * 100;
+                
+                const tick = document.createElement('div');
+                tick.className = 'tick';
+                if (value === 0) {
+                    tick.style.left = '0%';
+                    tick.style.transform = 'translateX(0%)';
+                } else if (value === 100) {
+                    tick.style.left = '100%';
+                    tick.style.transform = 'translateX(-100%)';
+                } else {
+                    tick.style.left = percent + '%';
+                    tick.style.transform = 'translateX(-50%)';
+                }
+                ticksContainer.appendChild(tick);
+            });
+        }
+
+        function createNumbers() {
+            numbersContainer.innerHTML = '';
+            
+            snapValues.forEach((value, idx) => {
+                let percent = (value - min) / (max - min) * 100;
+                
+                const numberDiv = document.createElement('div');
+                numberDiv.className = 'number';
+                numberDiv.textContent = value;
+                
+                if (value === 0) {
+                    numberDiv.style.left = '0%';
+                    numberDiv.style.transform = 'translateX(-30%)';
+                    numberDiv.style.textAlign = 'left';
+                } 
+                else if (value === 100) {
+                    numberDiv.style.left = '100%';
+                    numberDiv.style.transform = 'translateX(-60%)';
+                    numberDiv.style.textAlign = 'right';
+                }
+                else {
+                    numberDiv.style.left = percent + '%';
+                    numberDiv.style.transform = 'translateX(-50%)';
+                    numberDiv.style.textAlign = 'center';
+                }
+                
+                numbersContainer.appendChild(numberDiv);
+            });
+        }
+
+        function getSnapValue(value) {
+            let closest = snapValues[0];
+            let minDiff = Math.abs(value - closest);
+            
+            for (let i = 1; i < snapValues.length; i++) {
+                const diff = Math.abs(value - snapValues[i]);
+                if (diff < minDiff) {
+                    minDiff = diff;
+                    closest = snapValues[i];
+                }
+            }
+            return closest;
+        }
+
+        function updateSlider(value) {
+            if (value < min) value = min;
+            if (value > max) value = max;
+            
+            const snappedValue = getSnapValue(value);
+            currentValue = snappedValue;
+            
+            const percent = (currentValue - min) / (max - min) * 100;
+            
+            thumb.style.left = percent + '%';
+            trackFill.style.width = percent + '%';
+            
+            valueTooltip.textContent = currentValue;
+            valueTooltip.style.left = percent + '%';
+        }
+
+        function getValueFromCoordinate(clientX) {
+            const trackRect = track.getBoundingClientRect();
+            let clickPosition = clientX - trackRect.left;
+            
+            if (clickPosition < 0) clickPosition = 0;
+            if (clickPosition > trackRect.width) clickPosition = trackRect.width;
+            
+            const percent = clickPosition / trackRect.width;
+            let rawValue = min + percent * (max - min);
+            
+            return rawValue;
+        }
+
+        function onTrackClick(event) {
+            const rawValue = getValueFromCoordinate(event.clientX);
+            updateSlider(rawValue);
+        }
+
+        function onThumbMouseDown(event) {
+            event.stopPropagation();
+            isDragging = true;
+            document.body.style.userSelect = 'none';
+            event.preventDefault();
+        }
+
+        function onMouseMove(event) {
+            if (!isDragging) return;
+            const rawValue = getValueFromCoordinate(event.clientX);
+            updateSlider(rawValue);
+        }
+
+        function onMouseUp() {
+            if (isDragging) {
+                isDragging = false;
+                document.body.style.userSelect = '';
+                updateSlider(currentValue);
+            }
+        }
+
+        function init() {
+            createTicks();
+            createNumbers();
+            updateSlider(0);
+            
+            window.addEventListener('resize', () => {
+                updateSlider(currentValue);
+            });
+        }
+
+        track.addEventListener('click', onTrackClick);
+        thumb.addEventListener('mousedown', onThumbMouseDown);
+        document.addEventListener('mousemove', onMouseMove);
+        document.addEventListener('mouseup', onMouseUp);
+        
+        init();
+    </script>
+</body>
+</html>
